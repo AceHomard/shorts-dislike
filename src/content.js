@@ -60,15 +60,28 @@ function isVisible(el) {
 // changes its DOM often and rolls updates out unevenly. If injection stops
 // working, this is the function to fix: inspect the thumbs-up in DevTools and
 // update the selectors below.
+// Comments reuse `#like-button` and the same button shapes, so a loose selector
+// can latch onto the first comment's like button when the comments panel is
+// open. Anything inside these containers is never the Short's own like button.
+const COMMENT_AREA =
+  "ytd-comments, ytd-comment-engagement-bar, ytd-comment-thread-renderer, " +
+  "ytd-comment-view-model, ytd-engagement-panel-section-list-renderer";
+
 function findLikeButton() {
   const candidates = [
-    "ytd-reel-video-renderer #like-button",
+    // 2026-12 layout: <reel-action-bar-view-model> holding <like-button-view-model>.
+    "reel-action-bar-view-model like-button-view-model",
     "ytd-reel-video-renderer like-button-view-model",
+    "ytd-reel-video-renderer #like-button",
     "#like-button button",
     'button[aria-label*="like" i]',
   ];
   for (const sel of candidates) {
-    const els = [...document.querySelectorAll(sel)].filter(isVisible);
+    const els = [...document.querySelectorAll(sel)].filter(
+      // Also skip our own button: its aria-label "Dislike" matches the last
+      // fallback.
+      (el) => isVisible(el) && !el.closest(COMMENT_AREA) && !el.closest("." + BTN_CLASS)
+    );
     if (els.length) return els[0];
   }
   return null;
@@ -218,6 +231,12 @@ function inject() {
   // our local memory with it. storage.local paints instantly (below); this quietly
   // corrects it if the truth differs (e.g. a dislike made on /watch).
   maybeReconcile();
+
+  // Drop any button that ended up in the comments (older selectors could put it
+  // there).
+  document
+    .querySelectorAll("." + BTN_CLASS)
+    .forEach((b) => b.closest(COMMENT_AREA) && b.remove());
 
   const like = findLikeButton();
   if (!like) return; // Short DOM not ready yet, or selectors outdated
